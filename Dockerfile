@@ -51,7 +51,8 @@ RUN sh -c "$(curl -fsSL https://raw.githubusercontent.com/ohmyzsh/ohmyzsh/master
 # 安装 nvm + Node.js 22（精确版本，避免 nvm install 22 随上游漂移）
 RUN curl -o- "https://raw.githubusercontent.com/nvm-sh/nvm/${NVM_VERSION}/install.sh" | bash \
     && source "$NVM_DIR/nvm.sh" \
-    && nvm install "${NODE_VERSION}" --default
+    && nvm install "${NODE_VERSION}" --default \
+    && rm -rf "$NVM_DIR/.cache"
 
 # 关键修复：把 node/npm/npx/corepack 软链到 /usr/local/bin
 # 下游大量脚本以非交互 shell 运行（不会 source .zshrc），否则找不到 node
@@ -65,9 +66,10 @@ RUN source "$NVM_DIR/nvm.sh" \
 # 而 pnpm 12 起只提供 bin/pnpm.mjs，激活后报 Cannot find module '.../bin/pnpm.cjs'
 RUN source "$NVM_DIR/nvm.sh" \
     && NODE_BIN="$(dirname "$(nvm which default)")" \
-    && npm install --global "pnpm@${PNPM_VERSION}" \
+    && npm install --global --no-fund --no-audit "pnpm@${PNPM_VERSION}" \
     && ln -sf "${NODE_BIN}/pnpm" /usr/local/bin/pnpm \
-    && pnpm --version
+    && pnpm --version \
+    && rm -rf /root/.npm
 
 # 保留 corepack（供 yarn / corepack 场景），只启用 yarn 的 shim，
 # 避免 corepack 覆盖上面由 npm 安装的 pnpm，重新引入 shim 缺失问题
