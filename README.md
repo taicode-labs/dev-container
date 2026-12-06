@@ -12,11 +12,56 @@
 
 - **基础系统**: Ubuntu 22.04
 - **默认 Shell**: Zsh + Oh My Zsh
+- **Node.js**: 22.21.1（通过 nvm 安装并设为 default，精确 pin 版本）
+- **包管理器**:
+  - npm 10.9.4（随 Node.js 提供）
+  - **pnpm 12.14.0（镜像内置，开箱可用）**
+  - corepack 0.34.0（保留，用于 yarn 等场景）
 - **开发工具**:
-  - Git
-  - Curl
-  - NVM (Node Version Manager)
-  - Node.js 22 (默认版本)
+  - Git（已配置 `safe.directory=*`，容器内 root 拥有挂载仓库时不会再报 dubious ownership）
+  - curl、wget、ca-certificates、gnupg
+  - jq、unzip、less、make
+  - python3（供 node-gyp 编译原生模块使用）
+  - openssh-client
+  - **postgresql-client**（`psql`，下游跑 Prisma / 数据库排查用）
+
+所有 Node 相关命令（`node`、`npm`、`npx`、`corepack`、`pnpm`）都已软链到
+`/usr/local/bin`，因此在**非交互、非登录的 shell**（CI 脚本、`docker exec`、
+`bash -c`）中同样可用，不需要 `source .zshrc`。
+
+## 为什么内置 pnpm
+
+历史上直接依赖 `corepack prepare pnpm@<version> --activate`，在 Node 22 自带的
+corepack 0.34.0 上会失败：
+
+```text
+Error: Cannot find module '/root/.cache/node/corepack/v1/pnpm/12.14.0/bin/pnpm.cjs'
+```
+
+原因是 corepack 生成的 shim 写死了 `bin/pnpm.cjs`，而 pnpm 12 起只提供
+`bin/pnpm.mjs`。因此本镜像改为用 npm 全局安装 pnpm，并在构建期执行
+`pnpm --version` 硬校验，安装失败即构建失败。
+
+`corepack enable` 只启用了 `yarn` 的 shim（不启用 pnpm），避免 corepack 覆盖
+npm 安装的 pnpm、再次引入上面这个 shim 缺失问题。注意 yarn shim 首次使用时会
+按需从网络下载 yarn，离线环境请改用 npm 安装。
+
+### 如何升级 pnpm 版本
+
+`Dockerfile` 顶部的构建参数集中了所有版本号：
+
+```dockerfile
+ARG NVM_VERSION=v0.40.0
+ARG NODE_VERSION=22.21.1
+ARG PNPM_VERSION=12.14.0
+```
+
+升级 pnpm 只需改 `PNPM_VERSION` 后重新构建发布（构建期的 `pnpm --version`
+会校验新版本是否可用），也可以临时指定：
+
+```bash
+docker build --build-arg PNPM_VERSION=12.26.0 -t dev-container:test .
+```
 
 ## 使用方法
 
@@ -27,7 +72,7 @@
 ```json
 {
   "name": "项目名称",
-  "image": "ghcr.io/taicode-labs/dev-container:latest",
+  "image": "ghcr.io/taicode-labs/dev-container:1.1.0",
   "customizations": {
     "vscode": {
       "extensions": [
@@ -37,10 +82,16 @@
     }
   },
   "forwardPorts": [3000, 8080],
-  "postCreateCommand": "npm install",
+  "postCreateCommand": "pnpm install",
   "remoteUser": "root"
 }
 ```
+
+> **建议锁具体版本**（如 `1.1.0`），不要用 `latest`。基础镜像的工具链变化会导致
+> 本地和 CI 行为不一致，用精确版本才能保证可复现。
+
+镜像已内置 pnpm，下游仓库**不再需要**为了装 pnpm 而自己写
+`.devcontainer/Dockerfile`。
 
 然后在 VS Code 中：
 
@@ -53,7 +104,7 @@
 拉取镜像：
 
 ```bash
-docker pull ghcr.io/taicode-labs/dev-container:latest
+docker pull ghcr.io/taicode-labs/dev-container:1.1.0
 ```
 
 运行容器：
@@ -62,13 +113,20 @@ docker pull ghcr.io/taicode-labs/dev-container:latest
 docker run -it --rm \
   -v $(pwd):/workspace \
   -v ~/.ssh:/root/.ssh:ro \
-  ghcr.io/taicode-labs/dev-container:latest
+  ghcr.io/taicode-labs/dev-container:1.1.0
+```
+
+镜像的 `ENTRYPOINT` 是 `sleep infinity`，所以需要在容器内手动启动 shell，
+或在执行一次性命令时覆盖 entrypoint：
+
+```bash
+docker run --rm --entrypoint bash ghcr.io/taicode-labs/dev-container:1.1.0 -lc 'pnpm --version'
 ```
 
 ### 使用特定版本
 
 ```bash
-docker pull ghcr.io/taicode-labs/dev-container:v1.0.0
+docker pull ghcr.io/taicode-labs/dev-container:1.1.0
 ```
 
 ## 开发说明
@@ -82,7 +140,15 @@ docker build -t dev-container .
 ### 本地测试
 
 ```bash
-docker run -it --rm -v $(pwd):/workspace dev-container
+# 版本断言
+docker run --rm --entrypoint bash dev-container -lc 'node -v && pnpm -v && psql --version'
+
+# 关键回归：pnpm 真能装包
+docker run --rm --entrypoint bash dev-container -lc '
+  mkdir -p /tmp/x && cd /tmp/x &&
+  npm init -y >/dev/null &&
+  pnpm add -D typescript >/dev/null &&
+  pnpm exec tsc -v'
 ```
 
 ## 在 CI/CD 中使用
@@ -100,7 +166,7 @@ jobs:
   test:
     runs-on: ubuntu-latest
     container:
-      image: ghcr.io/taicode-labs/dev-container:latest
+      image: ghcr.io/taicode-labs/dev-container:1.1.0
       credentials:
         username: ${{ github.actor }}
         password: ${{ secrets.GITHUB_TOKEN }}
@@ -110,13 +176,13 @@ jobs:
         uses: actions/checkout@v4
       
       - name: Install dependencies
-        run: npm install
+        run: pnpm install
       
       - name: Run tests
-        run: npm test
+        run: pnpm test
       
       - name: Build
-        run: npm run build
+        run: pnpm build
 ```
 
 ### 节省时间对比
@@ -128,21 +194,33 @@ jobs:
 
 ## 发布流程
 
-1. 创建新的 Git tag（例如：`v1.0.0`）
+1. 创建新的 Git tag（例如：`1.1.0`）
 2. 推送 tag 到 GitHub
 3. 创建 GitHub Release
-4. GitHub Actions 会自动构建并推送镜像到 GitHub Container Registry
+4. GitHub Actions 会自动构建并推送镜像到 GitHub Container Registry（多架构：`linux/amd64`、`linux/arm64`）
 
 ```bash
-git tag v1.0.0
-git push origin v1.0.0
+git tag 1.1.0
+git push origin 1.1.0
 ```
 
 ## 镜像版本说明
 
-- `latest`: 最新稳定版本
-- `vX.Y.Z`: 特定版本标签
-- `main`: 主分支最新构建（开发版本）
+| 标签 | 说明 | 建议 |
+| --- | --- | --- |
+| `1.1.0` | 精确版本 | **推荐**，下游、CI 都锁这个 |
+| `1.1` | 1.1.x 最新补丁 | 可接受 |
+| `1` | 1.x 最新版本 | 谨慎使用 |
+| `latest` | 最新正式版 | 仅试用，不要用于生产 |
+| `sha-<commit>` | 对应提交的构建 | 排障 / 回溯用 |
+
+预发布版本（如 `1.1.0-beta.1`）只会产生精确版本标签，不会更新 `1.1` / `1` / `latest`。
+
+### 版本历史
+
+- `1.0.0`: Ubuntu 22.04 + zsh + nvm/Node 22，无 pnpm
+- `1.1.0`: 内置 pnpm 12.14.0，node/npm/pnpm 软链到 `/usr/local/bin`，
+  补齐 python3、psql、jq 等常用工具
 
 ## 许可证
 
