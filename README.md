@@ -72,7 +72,7 @@ docker build --build-arg PNPM_VERSION=12.26.0 -t dev-container:test .
 ```json
 {
   "name": "项目名称",
-  "image": "ghcr.io/taicode-labs/dev-container:1.1.0",
+  "image": "ghcr.io/taicode-labs/dev-container:4.0.0",
   "customizations": {
     "vscode": {
       "extensions": [
@@ -87,7 +87,7 @@ docker build --build-arg PNPM_VERSION=12.26.0 -t dev-container:test .
 }
 ```
 
-> **建议锁具体版本**（如 `1.1.0`），不要用 `latest`。基础镜像的工具链变化会导致
+> **建议锁具体版本**（如 `4.0.0`），不要用 `latest`。基础镜像的工具链变化会导致
 > 本地和 CI 行为不一致，用精确版本才能保证可复现。
 
 镜像已内置 pnpm，下游仓库**不再需要**为了装 pnpm 而自己写
@@ -104,7 +104,7 @@ docker build --build-arg PNPM_VERSION=12.26.0 -t dev-container:test .
 拉取镜像：
 
 ```bash
-docker pull ghcr.io/taicode-labs/dev-container:1.1.0
+docker pull ghcr.io/taicode-labs/dev-container:4.0.0
 ```
 
 运行容器：
@@ -113,20 +113,20 @@ docker pull ghcr.io/taicode-labs/dev-container:1.1.0
 docker run -it --rm \
   -v $(pwd):/workspace \
   -v ~/.ssh:/root/.ssh:ro \
-  ghcr.io/taicode-labs/dev-container:1.1.0
+  ghcr.io/taicode-labs/dev-container:4.0.0
 ```
 
 镜像的 `ENTRYPOINT` 是 `sleep infinity`，所以需要在容器内手动启动 shell，
 或在执行一次性命令时覆盖 entrypoint：
 
 ```bash
-docker run --rm --entrypoint bash ghcr.io/taicode-labs/dev-container:1.1.0 -lc 'pnpm --version'
+docker run --rm --entrypoint bash ghcr.io/taicode-labs/dev-container:4.0.0 -lc 'pnpm --version'
 ```
 
 ### 使用特定版本
 
 ```bash
-docker pull ghcr.io/taicode-labs/dev-container:1.1.0
+docker pull ghcr.io/taicode-labs/dev-container:4.0.0
 ```
 
 ## 开发说明
@@ -166,7 +166,7 @@ jobs:
   test:
     runs-on: ubuntu-latest
     container:
-      image: ghcr.io/taicode-labs/dev-container:1.1.0
+      image: ghcr.io/taicode-labs/dev-container:4.0.0
       credentials:
         username: ${{ github.actor }}
         password: ${{ secrets.GITHUB_TOKEN }}
@@ -194,32 +194,32 @@ jobs:
 
 ## 发布流程
 
-1. 创建新的 Git tag（例如：`1.1.0`）
+1. 创建新的 Git tag（例如：`4.0.0`）
 2. 推送 tag 到 GitHub
 3. 创建 GitHub Release
 4. GitHub Actions 会自动构建并推送镜像到 GitHub Container Registry（多架构：`linux/amd64`、`linux/arm64`）
 
 ```bash
-git tag 1.1.0
-git push origin 1.1.0
+git tag 4.0.0
+git push origin 4.0.0
 ```
 
 ## 镜像版本说明
 
 | 标签 | 说明 | 建议 |
 | --- | --- | --- |
-| `1.1.0` | 精确版本 | **推荐**，下游、CI 都锁这个 |
-| `1.1` | 1.1.x 最新补丁 | 可接受 |
-| `1` | 1.x 最新版本 | 谨慎使用 |
+| `4.0.0` | 精确版本 | **推荐**，下游、CI 都锁这个 |
+| `4.0` | 4.0.x 最新补丁 | 可接受 |
+| `4` | 4.x 最新版本 | 谨慎使用 |
 | `latest` | 最新正式版 | 仅试用，不要用于生产 |
 | `sha-<commit>` | 对应提交的构建 | 排障 / 回溯用 |
 
-预发布版本（如 `1.1.0-beta.1`）只会产生精确版本标签，不会更新 `1.1` / `1` / `latest`。
+预发布版本（如 `4.0.0-beta.1`）只会产生精确版本标签，不会更新 `4.0` / `4` / `latest`。
 
 ### 版本历史
 
 - `1.0.0`: Ubuntu 22.04 + zsh + nvm/Node 22，无 pnpm
-- `1.1.0`: 内置 pnpm 12.14.0，node/npm/pnpm 软链到 `/usr/local/bin`，
+- `4.0.0`: 内置 pnpm 12.14.0，node/npm/pnpm 软链到 `/usr/local/bin`，
   补齐 python3、psql、jq 等常用工具
 
 ## 许可证

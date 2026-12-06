@@ -30,15 +30,15 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      # 显式声明 semver 标签，确保 release 1.1.0 产出：
-      #   1.1.0（精确版本，推荐下游锁这个）、1.1、1、latest（非预发布时）
-      # 预发布版本（如 1.1.0-beta.1）不会打 latest
+      # 显式声明 semver 标签，确保 release 4.0.0 产出：
+      #   4.0.0（精确版本，推荐下游锁这个）、4.0、4、latest（非预发布时）
+      # 预发布版本（如 4.0.0-beta.1）不会打 latest
       - name: Extract metadata (tags, labels) for Docker
         id: meta
         uses: docker/metadata-action@v5
         with:
           images: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
-          # 浮动标签只对正式版生效，避免预发布版覆盖 1.1 / 1
+          # 浮动标签只对正式版生效，避免预发布版覆盖 4.0 / 4
           tags: |
             type=semver,pattern={{version}}
             type=semver,pattern={{major}}.{{minor}},enable=${{ !contains(github.ref_name, '-') }}
