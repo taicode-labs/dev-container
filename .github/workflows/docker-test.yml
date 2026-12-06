@@ -1,4 +1,4 @@
-name: Docker Lint
+name: Docker Test
 
 on:
   push:
@@ -10,7 +10,7 @@ on:
 jobs:
   docker-build-test:
     runs-on: ubuntu-latest
-    
+
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
@@ -29,8 +29,40 @@ jobs:
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
-      - name: Test image
+      # 镜像 ENTRYPOINT 是 sleep infinity，必须用 --entrypoint 才能跑命令
+      - name: Test image (版本断言)
         run: |
-          docker run --rm dev-container:test node --version
-          docker run --rm dev-container:test git --version
-          docker run --rm dev-container:test zsh --version
+          set -eux
+          docker run --rm --entrypoint bash dev-container:test -lc '
+            set -eu
+            node --version
+            npm --version
+            pnpm --version
+            npx --version
+            corepack --version
+            zsh --version
+            git --version
+            jq --version
+            psql --version
+            make --version | head -n 1
+            python3 --version
+          '
+
+      # 关键回归：非交互、非登录 shell 下找不到 node 是历史坑，必须显式验证
+      - name: Test non-interactive shell
+        run: |
+          set -eux
+          docker run --rm --entrypoint bash dev-container:test -c 'node -v && npm -v && pnpm -v'
+          docker run --rm --entrypoint zsh dev-container:test -ic 'node -v && npm -v && pnpm -v'
+
+      # 关键回归：pnpm 不只是 --version 能跑，还要真能装包并执行
+      - name: Test pnpm install
+        run: |
+          set -eux
+          docker run --rm --entrypoint bash dev-container:test -lc '
+            set -eu
+            mkdir -p /tmp/smoke && cd /tmp/smoke
+            npm init -y > /dev/null
+            pnpm add -D typescript > /dev/null
+            pnpm exec tsc -v
+          '
