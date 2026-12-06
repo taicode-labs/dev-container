@@ -224,4 +224,4 @@ git push origin 4.0.0
 
 ## 许可证
 
-MIT License
+本仓库当前未附许可证文件。
